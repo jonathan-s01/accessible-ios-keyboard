@@ -15,6 +15,12 @@ public struct Autocorrector: Sendable {
     /// words, so they are left alone.
     private let neverSuggest: Set<String>
 
+    /// A three-letter typo may only gain a missing letter to become a word at least this common
+    /// (about the 5,000 most used), so short typos don't land on rare words.
+    private let commonCutoff: Double
+
+    private static let commonRank = 5000
+
     private static let alphabet: [Character] = Array("abcdefghijklmnopqrstuvwxyz")
 
     /// - Parameter words: each word with the natural log of its count. Words are lowercase
@@ -31,6 +37,8 @@ public struct Autocorrector: Sendable {
             store[key] = entry
         }
         entries = store
+        let counts = store.values.map(\.logCount).sorted(by: >)
+        commonCutoff = counts.isEmpty ? .infinity : counts[min(Self.commonRank, counts.count) - 1]
     }
 
     /// The word to use instead of `typed`, or nil to leave it alone.
@@ -74,6 +82,7 @@ public struct Autocorrector: Sendable {
 
         let onlyApostrophe = keyLetterCount == 2
         let noAddRemove = onlyApostrophe || keyLetterCount == 3
+        let threeLetters = keyLetterCount == 3
 
         // Insert an apostrophe at any position.
         for i in 0...keyChars.count {
@@ -126,6 +135,18 @@ public struct Autocorrector: Sendable {
                     var chars = keyChars
                     chars[i] = letter
                     consider(String(chars), 4.5)
+                }
+            }
+        }
+
+        if threeLetters {
+            // A missing letter in a short word: only common words can be the answer.
+            for i in 0...keyChars.count {
+                for letter in Self.alphabet {
+                    var chars = keyChars
+                    chars.insert(letter, at: i)
+                    let candidate = String(chars)
+                    if let entry = entries[candidate], entry.logCount >= commonCutoff { consider(candidate, 2.5) }
                 }
             }
         }

@@ -26,6 +26,19 @@ struct BundledAutocorrectTests {
         #expect(wrong.isEmpty, "\(wrong.sorted())")
     }
 
+    @Test func fixesAMissingLetterInAShortWord() {
+        let typos = ["hav": "have", "wil": "will", "yur": "your", "mre": "more", "tht": "that", "thi": "this",
+                     "wha": "what", "jst": "just", "hlp": "help"]
+        let wrong = typos.filter { fix($0.key) != $0.value }.map { "\($0.key) gave \(fix($0.key) ?? "no change")" }
+        #expect(wrong.isEmpty, "\(wrong.sorted())")
+    }
+
+    @Test func leavesShortWordsAlone() {
+        for word in ["hab", "ail", "thy", "aha", "ant", "hop", "jet", "mrs", "com", "gur"] {
+            #expect(fix(word) == nil, "\(word) became \(fix(word) ?? "")")
+        }
+    }
+
     @Test func leavesRealWordsAlone() {
         for word in ["hello", "keyboard", "accessibility", "emoji", "swipe", "okay", "yeah", "lol", "email",
                      "wifi", "well", "were", "its", "id", "hell", "shell", "ill", "wed", "fuck", "shit", "damn"] {
