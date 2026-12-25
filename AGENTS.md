@@ -17,8 +17,9 @@ Accessible iOS Keyboard: a customizable iPhone and iPad keyboard for low vision 
 ## Commands
 
 - `xcodegen generate` (set `DEVELOPMENT_TEAM` in the shell first to sign).
-- `(cd KeyboardCore && swift test)`
-- `(cd Checks && swift test)`
+- `(cd KeyboardCore && swift test --disable-sandbox)`
+- `(cd Checks && swift test --disable-sandbox)`
+- If Xcode is not the selected developer directory, set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` first, or `Checks` fails with "unable to resolve module dependency: 'XCTest'".
 - Xcode builds and on-device behaviour (VoiceOver, Zoom, Full Access) need manual checks; say so.
 
 ## Rules
