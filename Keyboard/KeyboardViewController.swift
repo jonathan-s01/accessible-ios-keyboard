@@ -194,6 +194,10 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         text.correctorProvider = { [weak self] in self?.words.readyCorrector() }
         text.personalProvider = { [weak self] in self?.personalCorrections }
         text.neighborsProvider = { [weak self] in self?.neighbors() ?? [:] }
+        text.tapGeometryProvider = { [weak self] in
+            guard let grid = self?.keyGrid else { return nil }
+            return (grid.geometry.letterCenters, grid.geometry.tapUnits)
+        }
         touches.delegate = self
         touches.geometryProvider = { [weak self] in
             self?.keyGrid.geometry ?? KeyboardGeometry(layout: .letters, size: .zero, spacing: 0)
@@ -542,9 +546,9 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         speech.speak([Utterance(spokenName(for: key))])
     }
 
-    func touchCommit(_ key: PlacedKey) {
+    func touchCommit(_ key: PlacedKey, at point: CGPoint?) {
         feedback.play(FeedbackKind(key.key.action))
-        text.perform(key.key)
+        text.perform(key.key, at: point)
     }
 
     func touchRepeatDelete(_ tick: RepeatTick) {

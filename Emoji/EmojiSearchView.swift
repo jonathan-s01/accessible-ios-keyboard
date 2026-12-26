@@ -166,7 +166,7 @@ final class EmojiSearchView: UIView, UICollectionViewDataSource, UICollectionVie
 
     func touchAnnounce(_ key: PlacedKey) { onSpeak?(key.key.spokenName) }
 
-    func touchCommit(_ key: PlacedKey) {
+    func touchCommit(_ key: PlacedKey, at point: CGPoint?) {
         switch key.key.action {
         case .character(let text):
             query.type(text)

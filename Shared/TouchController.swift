@@ -7,7 +7,9 @@ protocol TouchControllerDelegate: AnyObject {
     func touchPressed(_ keyIDs: Set<String>, focus: PlacedKey?, popup: PlacedKey?)
     /// The finger rested on a key or slid to a new one while exploring.
     func touchAnnounce(_ key: PlacedKey)
-    func touchCommit(_ key: PlacedKey)
+    /// `point` is where the finger landed, with the tap correction taken off, or nil when the key was
+    /// typed some other way (VoiceOver, for example).
+    func touchCommit(_ key: PlacedKey, at point: CGPoint?)
     func touchRepeatDelete(_ tick: RepeatTick)
     /// `times` has one value per point, in seconds.
     func touchSwipe(_ points: [CGPoint], times: [TimeInterval], finished: Bool)
@@ -111,7 +113,7 @@ final class TouchController {
             } else if policy.typesOnTouch {
                 session.mode = .committed
                 session.keepsPressed = true
-                commit(key, from: .touch)
+                commit(key, from: .touch, at: point)
                 if key.key.action == .backspace {
                     session.hold.once(after: policy.deleteRepeatDelay) { [weak self] in self?.holdFired(session) }
                 }
@@ -179,13 +181,13 @@ final class TouchController {
             remove(id)
             switch session.mode {
             case .pending, .exploring:
-                if !session.didRepeat, let key = keyUnder(point) { commit(key, from: .touch) }
+                if !session.didRepeat, let key = keyUnder(point) { commit(key, from: .touch, at: point) }
             case .swiping:
                 session.points.append(point)
                 session.times.append(touch.timestamp)
                 if TouchRules.isTapLike(visitedLetterKeys: session.visitedLetters.count) {
                     delegate?.touchSwipeCancelled()
-                    if let key = keyUnder(point) { commit(key, from: .touch) }
+                    if let key = keyUnder(point) { commit(key, from: .touch, at: point) }
                 } else {
                     delegate?.touchSwipe(session.points, times: session.times, finished: true)
                 }
@@ -237,9 +239,9 @@ final class TouchController {
         commit(key, from: .accessibility)
     }
 
-    private func commit(_ key: PlacedKey, from source: CommitDeduper.Source) {
+    private func commit(_ key: PlacedKey, from source: CommitDeduper.Source, at point: CGPoint? = nil) {
         guard deduper.shouldCommit(id: key.key.id, source: source, at: CACurrentMediaTime()) else { return }
-        delegate?.touchCommit(key)
+        delegate?.touchCommit(key, at: point.map { geometry.correctedPoint($0, by: policy.tapCorrection) })
     }
 
     // MARK: Pieces
@@ -269,7 +271,7 @@ final class TouchController {
     /// A second touch types what the first finger is on.
     private func commitOthers() {
         for session in sessions.values where session.mode == .pending || session.mode == .exploring {
-            if let key = session.key, !session.didRepeat { commit(key, from: .touch) }
+            if let key = session.key, !session.didRepeat { commit(key, from: .touch, at: session.start) }
             stop(session)
             session.mode = .committed
         }

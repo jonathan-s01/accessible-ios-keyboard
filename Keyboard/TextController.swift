@@ -82,6 +82,12 @@ final class TextController {
     private(set) var suggestions: [String] = []
     private(set) var accepted: AcceptedSuggestion?
     private var suggestionPartial = ""
+    /// The last letters tapped, with where the finger landed. Only used when it matches the word being
+    /// corrected letter for letter. Held in memory, never saved.
+    private var tapTrail: [(letter: Character, point: CGPoint?)] = []
+    private static let tapTrailLimit = 24
+    /// Letter key centres and the key size, for reading tap positions. Nil when not known.
+    var tapGeometryProvider: () -> (centers: [Character: CGPoint], unit: CGSize)? = { nil }
 
     private var queue = OrderedQueue<@MainActor () -> Void>()
     private var tracker = OwnEditTracker()
@@ -119,8 +125,10 @@ final class TextController {
 
     // MARK: Entry points
 
-    func perform(_ key: Key) {
-        enqueue { [self] in run(key) }
+    /// `point` is where the finger landed, kept for the letters of the word being typed so autocorrect can
+    /// tell a tap that was nearly on the next key. It is never saved and goes with the word.
+    func perform(_ key: Key, at point: CGPoint? = nil) {
+        enqueue { [self] in run(key, at: point) }
     }
 
     func deleteBackward() {
@@ -295,10 +303,10 @@ final class TextController {
 
     // MARK: Keys
 
-    private func run(_ key: Key) {
+    private func run(_ key: Key, at point: CGPoint? = nil) {
         switch key.action {
         case .character(let text):
-            typeCharacter(text)
+            typeCharacter(text, at: point)
         case .space:
             typeSpace()
         case .backspace:
@@ -327,14 +335,20 @@ final class TextController {
         onChange?()
     }
 
-    private func typeCharacter(_ text: String) {
+    private func typeCharacter(_ text: String, at point: CGPoint? = nil) {
         let isLetter = text.count == 1 && text.first?.isLetter == true
         if SwipeInsertion.needsSpaceBeforeTyped(text, afterSwipe: swipe != nil) { insertSpaceAfterSwipe() }
         if isLetter, SpeechPlanner.trailingWord(in: planner.typedBuffer).isEmpty { wordIsName = shift.isManual }
         let pending = AutocorrectRules.isTrigger(text) ? autocorrectWord(trigger: text) : nil
         insert(isLetter ? shift.cased(text) : text, spokenFix: pending)
         correction = pending.map { CorrectionRecord(typed: $0.typed, corrected: $0.corrected, trigger: text) }
-        if isLetter { shift.typedLetter() }
+        if isLetter {
+            tapTrail.append((Character(text.lowercased()), point))
+            if tapTrail.count > Self.tapTrailLimit { tapTrail.removeFirst(tapTrail.count - Self.tapTrailLimit) }
+            shift.typedLetter()
+        } else {
+            tapTrail = []
+        }
         afterEdit()
     }
 
@@ -358,6 +372,7 @@ final class TextController {
             clearTransient()
         } else {
             let pending = autocorrectWord(trigger: " ")
+            tapTrail = []
             insert(" ", spokenFix: pending)
             correction = pending.map { CorrectionRecord(typed: $0.typed, corrected: $0.corrected, trigger: " ") }
         }
@@ -371,6 +386,7 @@ final class TextController {
     }
 
     private func performDelete(step: DeleteStep = .character, repeating: Bool = false) {
+        if step == .character { _ = tapTrail.popLast() } else { tapTrail = [] }
         if let record = correction {
             if repeating { onRepeatDeleted?() }
             restore(record)
@@ -527,9 +543,10 @@ final class TextController {
         let corrector = correctorProvider()
         let neighbors = neighborsProvider()
         let personal = settings.typing.personalCorrections ? personalProvider() : nil
+        let taps = tapEvidence(for: typed)
         guard let corrected = AutocorrectRules.correction(
             for: typed, restored: restored, lexicon: lexicon, isName: wordIsName,
-            find: { corrector?.correction(for: $0, neighbors: neighbors, personal: personal) }) else { return nil }
+            find: { corrector?.correction(for: $0, neighbors: neighbors, personal: personal, taps: taps) }) else { return nil }
         tracker.noteEdit(at: now())
         // The text field itself is changed by `insert`, after the word has been said.
         _ = planner.deletedWord(typed)
@@ -537,6 +554,17 @@ final class TextController {
         removeFromTail(typed.count)
         append(corrected)
         return (typed, corrected)
+    }
+
+    /// Where the fingers landed for `typed`, only when every letter of it was tapped and is still remembered.
+    private func tapEvidence(for typed: String) -> TapEvidence? {
+        let letters = Array(typed.lowercased())
+        guard !letters.isEmpty, tapTrail.count >= letters.count, let geometry = tapGeometryProvider() else { return nil }
+        let recent = tapTrail.suffix(letters.count)
+        guard zip(recent, letters).allSatisfy({ $0.letter == $1 }) else { return nil }
+        let points = recent.compactMap(\.point)
+        guard points.count == letters.count else { return nil }
+        return TapEvidence(points: points, centers: geometry.centers, unit: geometry.unit)
     }
 
     private func restore(_ record: CorrectionRecord) {
