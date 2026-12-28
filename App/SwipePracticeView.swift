@@ -104,6 +104,7 @@ struct SwipePracticeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @State private var session = SwipePracticeSession()
+    @State private var speaker = PracticeSpeaker()
     @State private var confirmsDelete = false
     /// True when this run switched off a correction that was on before it.
     @State private var turnedOffEarlierCorrection = false
@@ -181,6 +182,7 @@ struct SwipePracticeView: View {
                     .disabled(session.isFinished)
             }
         }
+        .onDisappear { speaker.stop() }
         .onChange(of: session.word) { _, word in
             if let word { UIAccessibility.post(notification: .announcement, argument: "Swipe the word \(word)") }
         }
@@ -219,6 +221,7 @@ struct SwipePracticeView: View {
     }
 
     private func swiped(_ capture: PracticeCapture) {
+        if let word = session.word { speaker.swiped(word, settings: model.settings.speech) }
         session.record(capture)
         if session.isFinished { finish() }
     }

@@ -114,6 +114,7 @@ struct TapPracticeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @State private var session = TapPracticeSession()
+    @State private var speaker = PracticeSpeaker()
     @State private var confirmsDelete = false
     @State private var turnedOffEarlierCorrection = false
     @ScaledMetric(relativeTo: .largeTitle) private var keySize = 96.0
@@ -201,6 +202,7 @@ struct TapPracticeView: View {
                     .disabled(session.prompt == nil)
             }
         }
+        .onDisappear { speaker.stop() }
         .onAppear {
             session.use(layouts)
             if let prompt = session.prompt, UIAccessibility.isVoiceOverRunning {
@@ -255,8 +257,17 @@ struct TapPracticeView: View {
     }
 
     private func tapped(_ capture: TapCapture) {
+        speakTap(capture)
         session.record(capture)
         if session.isFinished { finish() }
+    }
+
+    /// Says the key the finger landed on, as the real keyboard would.
+    private func speakTap(_ capture: TapCapture) {
+        guard let page = KeyboardPage(rawValue: capture.grid.page),
+              let id = capture.grid.geometry.key(at: capture.point, correctedBy: typing.tapCorrection.clamped)?.key.id,
+              let key = layouts[page]?.rows.joined().first(where: { $0.id == id }) else { return }
+        speaker.tapped(key, settings: model.settings.speech)
     }
 
     private func problem(_ kind: PracticeProblem) {

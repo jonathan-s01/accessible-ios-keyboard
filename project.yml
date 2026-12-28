@@ -30,6 +30,9 @@ targets:
       - path: Shared/Logic/SizingRules.swift
       # The app plays the correction chime so it can be heard before typing.
       - path: Shared/ChimePlayer.swift
+      # Practice says words and keys the way the keyboard does.
+      - path: Shared/SpeechController.swift
+      - path: Shared/HoldTimer.swift
     dependencies:
       - target: Keyboard
       - target: Emoji
