@@ -163,6 +163,9 @@ final class TextController {
         QuickFillRules.kind(for: QuickFillRules.ContentHint(proxy.textContentType), fields: fieldRules)
     }
 
+    /// True when the field is one that asks for the person's details, whether or not it has text yet.
+    var fieldAsksForDetails: Bool { quickFillKind != nil && !(proxy.isSecureTextEntry ?? false) }
+
     /// True when the field takes the person's details: asks for one, is empty and is not secure.
     var fieldTakesQuickFill: Bool {
         let proxy = self.proxy

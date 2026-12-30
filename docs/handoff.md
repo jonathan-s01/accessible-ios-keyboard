@@ -28,3 +28,5 @@ Make the keyboard adapt to the text field, and offer the owner's own contact det
 
 ## Files touched
 Keyboard/Logic/FieldRules.swift, Keyboard/TextController.swift, Keyboard/KeyboardViewController.swift, KeyboardCore/Sources/KeyboardCore/{FieldLayouts,MyContact,CharacterNames}.swift, App/{MyContactView,Navigation,SpellingView}.swift, App/Logic/ListOpening.swift, tests in KeyboardTests/FieldRulesChecks.swift and KeyboardCore/Tests/KeyboardCoreTests/FieldLayoutsTests.swift, docs.
+
+- With the preview strip off, email/phone/name/address fields still get a thin bar with only the quick-fill buttons and 👤 (no word preview, no suggestions). Installed on the iPhone; not looked at on the screen yet.

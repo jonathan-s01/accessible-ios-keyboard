@@ -367,13 +367,19 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
                                             custom: settings.typing.customLayouts)
     }
 
+    /// True when the preview strip is off but the field takes the person's details, so a bar with only those
+    /// is added. It stays for as long as the field is the same kind, so the keys do not jump when typing starts.
+    private var detailsBarOnly = false
+
+    private var stripShownNow: Bool { settings.typing.showsPreviewStrip || detailsBarOnly }
+
     private func updateHeight() {
         let rows = letterRowCount
         let total = KeyboardSizing.height(screen: screenSize, fraction: settings.typing.heightFraction,
                                           isPad: traitCollection.userInterfaceIdiom == .pad, rows: rows,
-                                          stripShown: settings.typing.showsPreviewStrip)
+                                          stripShown: stripShownNow)
         heightConstraint?.constant = total
-        let stripHeight = KeyboardSizing.stripHeight(total: total, shown: settings.typing.showsPreviewStrip)
+        let stripHeight = KeyboardSizing.stripHeight(total: total, shown: stripShownNow)
         stripHeightConstraint?.constant = stripHeight
         content.topInset = stripHeight
     }
@@ -393,6 +399,13 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
         let rules = text.fieldRules
+        let wantsDetailsBar = !settings.typing.showsPreviewStrip && text.fieldAsksForDetails
+            && (myContact != nil || !otherContacts.isEmpty)
+        if wantsDetailsBar != detailsBarOnly {
+            detailsBarOnly = wantsDetailsBar
+            updateHeight()
+        }
+        strip.detailsOnly = detailsBarOnly
         if rules != drawnFor {
             drawnFor = rules
             keyGrid.lettersLayout = letterLayout
@@ -408,7 +421,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         toolsPage.isHidden = page != .tools
         if page != .tools { toolsPage.resetToTools() }
         // The strip belongs to the letters page. The other pages use its room.
-        strip.isHidden = !settings.typing.showsPreviewStrip || layout == nil
+        strip.isHidden = !stripShownNow || layout == nil
         // Hidden by action, so a custom copy of the globe key goes too.
         keyGrid.hiddenKeyIDs = needsInputModeSwitchKey ? []
             : Set(layout?.rows.joined().filter { $0.action == .nextKeyboard }.map(\.id) ?? [])
@@ -426,7 +439,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         if let correction = text.correction {
             quickFill = []
             strip.setButtons([correction.typed], hint: "Brings back the word you typed")
-        } else if text.alternatives.isEmpty {
+        } else if text.alternatives.isEmpty || detailsBarOnly {
             let offers = text.quickFillOffers()
             quickFill = offers.map { (title: quickFillTitle(), value: $0) }
             strip.setButtons(offers, hint: "Types your own detail")
