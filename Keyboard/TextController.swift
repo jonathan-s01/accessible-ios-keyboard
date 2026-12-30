@@ -168,7 +168,7 @@ final class TextController {
         let proxy = self.proxy
         let traits = FieldTraits(rules: FieldRules(RequestedKeyboard(proxy.keyboardType)),
                                  hint: QuickFillRules.ContentHint(proxy.textContentType),
-                                 isSecure: fieldTraits.isSecure)
+                                 isSecure: proxy.isSecureTextEntry ?? false)
         cachedTraits = traits
         return traits
     }
