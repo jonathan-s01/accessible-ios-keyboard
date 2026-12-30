@@ -15,6 +15,7 @@ enum Destination: Hashable {
     case spelling
     case wordSuggestions
     case myWords
+    case myContact
     case personalCorrections
     case savedText
     case savedTextItem(UUID)
@@ -65,6 +66,7 @@ struct DestinationView: View {
         case .spelling: SpellingView()
         case .wordSuggestions: SuggestionsView()
         case .myWords: MyWordsView()
+        case .myContact: MyContactView()
         case .personalCorrections: PersonalCorrectionsView()
         case .savedText: SavedTextView()
         case .savedTextItem(let id): SavedTextEditView(itemID: id)

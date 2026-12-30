@@ -39,6 +39,18 @@ enum ListOpening {
         }
     }
 
+    static func contact(_ store: MyContactStore?) -> OpenedList<MyContact> {
+        guard let store else { return OpenedList(value: MyContact(), notice: noStorage("My contact"), canSave: false) }
+        switch store.read() {
+        case .missing: return OpenedList(value: MyContact(), notice: nil, canSave: true)
+        case .loaded(let value): return OpenedList(value: value, notice: nil, canSave: true)
+        case .unavailable: return OpenedList(value: MyContact(), notice: locked("contact details"), canSave: false)
+        case .damaged:
+            let result = damaged("contact details", copy: store.keepCopyOfDamagedFile())
+            return OpenedList(value: MyContact(), notice: result.text, canSave: result.canSave)
+        }
+    }
+
     static func fixes(_ store: PersonalCorrectionsStore?) -> OpenedList<PersonalCorrections> {
         guard let store else {
             return OpenedList(value: PersonalCorrections(), notice: noStorage("My typo fixes"), canSave: false)

@@ -12,6 +12,37 @@ extension CapitalsRule {
     }
 }
 
+extension RequestedKeyboard {
+    init(_ type: UIKeyboardType?) {
+        switch type {
+        case .emailAddress: self = .email
+        case .URL: self = .url
+        case .webSearch: self = .webSearch
+        case .numberPad: self = .numberPad
+        case .asciiCapableNumberPad: self = .asciiNumberPad
+        case .decimalPad: self = .decimalPad
+        case .phonePad: self = .phonePad
+        case .namePhonePad: self = .namePhonePad
+        case .twitter: self = .twitter
+        default: self = .standard
+        }
+    }
+}
+
+extension QuickFillRules.ContentHint {
+    init(_ type: UITextContentType?) {
+        switch type {
+        case .some(.name): self = .name
+        case .some(.givenName): self = .givenName
+        case .some(.familyName): self = .familyName
+        case .some(.emailAddress): self = .email
+        case .some(.telephoneNumber): self = .phone
+        case .some(.fullStreetAddress), .some(.streetAddressLine1): self = .address
+        default: self = .none
+        }
+    }
+}
+
 /// Edits the text field and keeps the typing state: shift, page, the last swiped word and
 /// the last correction. Every edit goes through one queue, so a swipe still being decoded
 /// never lets later keys land before it.
@@ -121,6 +152,24 @@ final class TextController {
 
     private var proxy: UITextDocumentProxy { proxyProvider() }
 
+    /// What the field in front of the keyboard asks for. Read each time, because the field can change.
+    var fieldRules: FieldRules { FieldRules(RequestedKeyboard(proxy.keyboardType)) }
+
+    /// The person's own card, read when settings are applied. Nil when none is chosen.
+    var contactProvider: () -> MyContact? = { nil }
+
+    /// What to offer in the strip for the field: the person's own details, only in an empty field that asks for them.
+    func quickFillOffers() -> [String] {
+        let proxy = self.proxy
+        guard let contact = contactProvider() else { return [] }
+        let kind = QuickFillRules.kind(for: QuickFillRules.ContentHint(proxy.textContentType), fields: fieldRules)
+        // Only a field with nothing in it at all is offered anything.
+        let before = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        return QuickFillRules.offers(kind: kind, contact: contact, textBefore: before + after,
+                                     isSecure: proxy.isSecureTextEntry ?? false)
+    }
+
     private func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     // MARK: Entry points
@@ -164,6 +213,9 @@ final class TextController {
             afterEdit()
         }
     }
+
+    /// Types one of the person's own details, said by its name ("My email") like saved text.
+    func insertQuickFill(_ value: String, title: String) { insertItem(value, name: title) }
 
     /// `repeating` is for a held arrow, which stops at the edge of the text.
     func move(_ move: CursorMove, repeating: Bool = false) {
@@ -355,7 +407,7 @@ final class TextController {
     private func typeSpace() {
         ensureTail()
         let previous = tail?.last
-        let replaces = settings.typing.doubleSpacePeriod
+        let replaces = settings.typing.doubleSpacePeriod && fieldRules.allowsDoubleSpacePeriod
             && DoubleSpace.shouldReplace(before: tail ?? "", lastWasSpace: lastWasSpace,
                                          elapsed: now() - lastSpaceTime)
         if replaces {
@@ -515,16 +567,8 @@ final class TextController {
 
     private var fieldAllowsAutocorrect: Bool {
         let proxy = self.proxy
-        let blocked: Bool
-        switch proxy.keyboardType ?? .default {
-        case .emailAddress, .URL, .webSearch, .asciiCapableNumberPad, .numberPad, .decimalPad,
-             .phonePad, .namePhonePad, .twitter:
-            blocked = true
-        default:
-            blocked = false
-        }
         return AutocorrectRules.allowsField(autocorrectionOff: proxy.autocorrectionType == .some(.no),
-                                            keyboardBlocks: blocked,
+                                            keyboardBlocks: fieldRules.blocksAutocorrect,
                                             isSecure: proxy.isSecureTextEntry ?? false)
     }
 
@@ -849,7 +893,7 @@ final class TextController {
     }
 
     private func refreshAutoCapitals() {
-        guard settings.typing.automaticCapitals else {
+        guard settings.typing.automaticCapitals, fieldRules.allowsAutomaticCapitals else {
             shift.clearAutomatic()
             return
         }

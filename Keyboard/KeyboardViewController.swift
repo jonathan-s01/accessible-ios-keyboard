@@ -61,6 +61,12 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
     private var shownPage = KeyboardPage.letters
     private var choiceValues: [String] = []
     private var observers: [NSObjectProtocol] = []
+    /// The person's own card, read each time settings are applied.
+    private var myContact: MyContact?
+    /// What the strip offers to type for the field now, from `myContact`.
+    private var quickFill: [(title: String, value: String)] = []
+    /// What the keys were last drawn for, so a new field redraws them.
+    private var drawnFor: FieldRules?
 
     // MARK: Life cycle
 
@@ -192,6 +198,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         text.onChange = { [weak self] in self?.refreshState() }
         text.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
         text.correctorProvider = { [weak self] in self?.words.readyCorrector() }
+        text.contactProvider = { [weak self] in self?.myContact }
         text.personalProvider = { [weak self] in self?.personalCorrections }
         text.neighborsProvider = { [weak self] in self?.neighbors() ?? [:] }
         text.tapGeometryProvider = { [weak self] in
@@ -207,7 +214,13 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         strip.onButton = { [weak self] index in
             guard let self else { return }
             feedback.play(.letter)
-            if text.correction != nil { text.restoreOriginal() } else { text.chooseAlternative(at: index) }
+            if text.correction != nil {
+                text.restoreOriginal()
+            } else if text.alternatives.isEmpty, quickFill.indices.contains(index) {
+                text.insertQuickFill(quickFill[index].value, title: quickFill[index].title)
+            } else {
+                text.chooseAlternative(at: index)
+            }
         }
         strip.onSuggestion = { [weak self] index in
             self?.feedback.play(.letter)
@@ -280,7 +293,9 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         strip.apply(suggestions: settings.suggestions)
         strip.setDirectTouch(typing.directTouchWithVoiceOver)
         for bar in [savedPage.bar, toolsPage.bar] { bar.policy = TouchPolicy(typing) }
-        savedPage.configure(items: settings.savedText, theme: theme)
+        myContact = MyContactStore.shared()?.load()
+        let own = myContact.map { QuickFillRules.savedTextEntries(for: $0).map { SavedText(name: $0.title, text: $0.text) } } ?? []
+        savedPage.configure(items: own + settings.savedText, theme: theme)
         toolsPage.configure(themes: settings.themes, currentID: theme.id, theme: theme, policy: TouchPolicy(typing))
         cachedNeighbors = nil
         updateHeight()
@@ -294,8 +309,10 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         return width > 600 ? CGSize(width: width, height: 1024) : CGSize(width: width, height: 852)
     }
 
+    /// The letters page for the field in front of the keyboard: with `@` and `.com` for an email field,
+    /// and so on. The More, saved text and emoji pages take their key frames from it.
     private var letterLayout: KeyboardLayout {
-        settings.typing.layout(for: .letters) ?? .letters
+        text.fieldRules.adapting(settings.typing.layout(for: .letters) ?? .letters)
     }
 
     /// The More and saved text pages put delete, ABC and the globe where the letters page has
@@ -316,6 +333,15 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
     private var letterRowCount: Int { letterLayout.rows.count + (settings.typing.showsNumberRow ? 1 : 0) }
 
     private func pageLayout(_ page: KeyboardPage) -> KeyboardLayout? {
+        let rules = text.fieldRules
+        // A number field gets the big pad on every page that has keys. More and saved text stay as they are.
+        if let pad = rules.numberPad(showsGlobe: needsInputModeSwitchKey), [.letters, .numbers, .symbols].contains(page) {
+            return pad
+        }
+        return plainPageLayout(page).map(rules.adapting)
+    }
+
+    private func plainPageLayout(_ page: KeyboardPage) -> KeyboardLayout? {
         guard page == .numbers else { return settings.typing.layout(for: page) }
         let rowHeight = content.lettersSize.height / Double(max(letterRowCount, 1))
         // Before the first layout there is no height yet, so the full page is used.
@@ -350,6 +376,13 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
             shownPage = page
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
+        let rules = text.fieldRules
+        if rules != drawnFor {
+            drawnFor = rules
+            keyGrid.lettersLayout = letterLayout
+            updateDeleteFrames()
+        }
+        touches.policy.allowsSwipe = settings.typing.allowsSwipe && rules.allowsSwipeTyping
         let layout = pageLayout(page)
         touches.holdOpensSavedText = page == .letters
         if let layout { keyGrid.layout = layout }
@@ -375,12 +408,24 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         }
         strip.setWord(text.currentWord)
         if let correction = text.correction {
+            quickFill = []
             strip.setButtons([correction.typed], hint: "Brings back the word you typed")
+        } else if text.alternatives.isEmpty {
+            let offers = text.quickFillOffers()
+            quickFill = offers.map { (title: quickFillTitle(), value: $0) }
+            strip.setButtons(offers, hint: "Types your own detail")
         } else {
+            quickFill = []
             strip.setButtons(text.alternatives, hint: "Replaces the word")
         }
         strip.setSuggestions(text.suggestions)
         syncAccessibility()
+    }
+
+    /// What the offered details are called when typed, for speech: "My email".
+    private func quickFillTitle() -> String {
+        let hint = QuickFillRules.ContentHint(textDocumentProxy.textContentType)
+        return QuickFillRules.kind(for: hint, fields: text.fieldRules)?.title ?? "My detail"
     }
 
     private func syncAccessibility() {

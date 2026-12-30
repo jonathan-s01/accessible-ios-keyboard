@@ -12,6 +12,8 @@ struct SpellingView: View {
                               isOn: model.binding(\.typing.autocorrect))
                 link(.myWords, "My words and names",
                      "Teach swipe typing and spelling your own words, and names from your contacts.")
+                link(.myContact, "My contact",
+                     "Choose your own card, so the keyboard can type your email, phone, name and address in one tap.")
                 link(.personalCorrections, "My typo fixes",
                      "Your own list of mistakes and what you meant. You can import one from a file.")
             } header: {
