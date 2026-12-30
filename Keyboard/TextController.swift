@@ -158,11 +158,23 @@ final class TextController {
     /// The person's own card, read when settings are applied. Nil when none is chosen.
     var contactProvider: () -> MyContact? = { nil }
 
+    /// The detail the field in front of the keyboard asks for, if any.
+    var quickFillKind: QuickFillKind? {
+        QuickFillRules.kind(for: QuickFillRules.ContentHint(proxy.textContentType), fields: fieldRules)
+    }
+
+    /// True when the field takes the person's details: asks for one, is empty and is not secure.
+    var fieldTakesQuickFill: Bool {
+        let proxy = self.proxy
+        return quickFillKind != nil && !(proxy.isSecureTextEntry ?? false)
+            && (proxy.documentContextBeforeInput ?? "").isEmpty && (proxy.documentContextAfterInput ?? "").isEmpty
+    }
+
     /// What to offer in the strip for the field: the person's own details, only in an empty field that asks for them.
     func quickFillOffers() -> [String] {
         let proxy = self.proxy
         guard let contact = contactProvider() else { return [] }
-        let kind = QuickFillRules.kind(for: QuickFillRules.ContentHint(proxy.textContentType), fields: fieldRules)
+        let kind = quickFillKind
         // Only a field with nothing in it at all is offered anything.
         let before = proxy.documentContextBeforeInput ?? ""
         let after = proxy.documentContextAfterInput ?? ""

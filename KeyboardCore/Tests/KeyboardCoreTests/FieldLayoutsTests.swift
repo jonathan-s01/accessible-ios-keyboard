@@ -144,3 +144,28 @@ import Testing
         if case .damaged = MyContactStore(fileURL: url).read() {} else { Issue.record("should be damaged") }
     }
 }
+
+@Suite struct OtherContactsTests {
+    @Test func keepsNamedCardsUpToTheLimitWithoutRepeats() {
+        var others = OtherContacts()
+        let results = [others.add(MyContact(name: "Sam", emails: ["s@x.y"])),
+                       others.add(MyContact(name: "sam", emails: ["t@x.y"])),
+                       others.add(MyContact(emails: ["no@name.y"])),
+                       others.add(MyContact(name: "Empty"))]
+        #expect(results == [true, false, false, true])
+        for index in 0..<10 { others.add(MyContact(name: "P\(index)", phones: ["1"])) }
+        #expect(others.people.count == OtherContacts.maxPeople)
+        others.remove(at: 0)
+        #expect(others.people.first?.name == "Empty")
+    }
+
+    @Test func storeRoundTrips() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("other-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = OtherContactsStore(fileURL: url)
+        try store.save(OtherContacts([MyContact(name: "Sam", emails: ["s@x.y"])]))
+        #expect(store.load().people.first?.emails == ["s@x.y"])
+        try store.save(OtherContacts())
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+}

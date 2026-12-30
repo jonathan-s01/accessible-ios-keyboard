@@ -119,3 +119,70 @@ public struct MyContactStore: Sendable {
         try ListFileReading.write(JSONEncoder().encode(contact), to: fileURL)
     }
 }
+
+/// Other people the person can switch the quick-fill buttons to, such as a partner or a carer.
+/// Each has a name, so the keyboard can list them. Kept like the person's own card.
+public struct OtherContacts: Codable, Hashable, Sendable {
+    public static let maxPeople = 5
+
+    public private(set) var people: [MyContact]
+
+    public init(_ people: [MyContact] = []) {
+        var seen = Set<String>()
+        self.people = Array(people.filter { !$0.isEmpty && !$0.name.isEmpty && seen.insert($0.name.lowercased()).inserted }
+            .prefix(Self.maxPeople))
+    }
+
+    private enum CodingKeys: String, CodingKey { case people }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(try container.decodeIfPresent([MyContact].self, forKey: .people) ?? [])
+    }
+
+    public var isEmpty: Bool { people.isEmpty }
+
+    /// False when the list is full or the card has no name or nothing to offer.
+    @discardableResult
+    public mutating func add(_ person: MyContact) -> Bool {
+        let before = people
+        self = OtherContacts(people + [person])
+        return people.count > before.count
+    }
+
+    public mutating func remove(at index: Int) {
+        guard people.indices.contains(index) else { return }
+        people.remove(at: index)
+    }
+}
+
+public struct OtherContactsStore: Sendable {
+    public let fileURL: URL
+
+    public init(fileURL: URL) { self.fileURL = fileURL }
+
+    public static func shared() -> OtherContactsStore? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SettingsStore.appGroup)
+            .map { OtherContactsStore(fileURL: $0.appendingPathComponent("other-contacts.json")) }
+    }
+
+    public func load() -> OtherContacts { read().value ?? OtherContacts() }
+
+    public func read() -> ListFile<OtherContacts> {
+        ListFileReading.read(fileURL, maxBytes: MyContact.maxBytes * OtherContacts.maxPeople) {
+            try? JSONDecoder().decode(OtherContacts.self, from: $0)
+        }
+    }
+
+    public func keepCopyOfDamagedFile() -> String? {
+        ListFileReading.keepCopy(of: fileURL, called: "other-contacts")
+    }
+
+    public func save(_ others: OtherContacts) throws {
+        if others.isEmpty {
+            if FileManager.default.fileExists(atPath: fileURL.path) { try FileManager.default.removeItem(at: fileURL) }
+            return
+        }
+        try ListFileReading.write(JSONEncoder().encode(others), to: fileURL)
+    }
+}

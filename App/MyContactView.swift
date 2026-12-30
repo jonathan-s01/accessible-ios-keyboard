@@ -37,6 +37,9 @@ struct MyContactView: View {
     @State private var notice: String?
     @State private var message: String?
     @State private var choosing = false
+    @State private var choosingOther = false
+    @State private var others = OtherContacts()
+    @State private var canSaveOthers = true
     @State private var confirmingClear = false
 
     private var store: MyContactStore? { MyContactStore.shared() }
@@ -91,6 +94,25 @@ struct MyContactView: View {
                 Text("Address")
             }
 
+            Section {
+                ForEach(Array(others.people.enumerated()), id: \.offset) { index, person in
+                    Text(person.name).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .accessibilityAction(named: "Delete") { removeOther(index) }
+                        .swipeActions {
+                            Button(role: .destructive) { removeOther(index) } label: { Label("Delete", systemImage: "trash") }
+                        }
+                }
+                if others.people.count < OtherContacts.maxPeople {
+                    Button { choosingOther = true } label: {
+                        Label("Add another person", systemImage: "person.badge.plus").frame(minHeight: 44)
+                    }
+                }
+            } header: {
+                Text("Other people")
+            } footer: {
+                Text("Up to \(OtherContacts.maxPeople). In the keyboard, the small person button on the bar beside your details lets you switch to one of them for a while, for example to type a partner's phone number. Swipe a name to delete it.")
+            }
+
             if !draft.contact.isEmpty {
                 Section {
                     Button(role: .destructive) { confirmingClear = true } label: {
@@ -106,6 +128,12 @@ struct MyContactView: View {
             draft = Draft(opened.value)
             canSave = opened.canSave
             notice = opened.notice
+            let otherStore = OtherContactsStore.shared()
+            switch otherStore?.read() {
+            case .loaded(let value): others = value
+            case .damaged, .unavailable: canSaveOthers = false
+            default: break
+            }
             loaded = true
         }
         .onChange(of: draft) { save() }
@@ -116,6 +144,17 @@ struct MyContactView: View {
                 message = "Kept the details from this card. Open the keyboard again to use them. Check them below."
             } onCancel: {
                 choosing = false
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(isPresented: $choosingOther) {
+            ContactPicker { contact in
+                choosingOther = false
+                if others.add(Self.card(from: contact)) { saveOthers() } else {
+                    message = "That card could not be added. It needs a name, and the same name cannot be added twice."
+                }
+            } onCancel: {
+                choosingOther = false
             }
             .ignoresSafeArea()
         }
@@ -151,6 +190,19 @@ struct MyContactView: View {
             return
         }
         do { try store?.save(draft.contact) } catch { message = "Your details could not be saved on this device." }
+    }
+
+    private func removeOther(_ index: Int) {
+        others.remove(at: index)
+        saveOthers()
+    }
+
+    private func saveOthers() {
+        guard canSaveOthers, let store = OtherContactsStore.shared() else {
+            message = "The list of other people could not be saved. Nothing was changed on the keyboard."
+            return
+        }
+        do { try store.save(others) } catch { message = "The list of other people could not be saved on this device." }
     }
 
     /// Only the fields the keyboard offers are taken from the card.

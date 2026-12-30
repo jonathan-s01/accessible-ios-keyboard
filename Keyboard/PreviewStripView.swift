@@ -7,6 +7,8 @@ import UIKit
 final class PreviewStripView: UIView {
     var onButton: ((Int) -> Void)?
     var onSuggestion: ((Int) -> Void)?
+    var onPeople: (() -> Void)?
+    private let peopleButton = KeyButton(title: "👤", spoken: "Choose whose details")
 
     private let keyBox = UILabel()
     private let wordLabel = UILabel()
@@ -32,6 +34,17 @@ final class PreviewStripView: UIView {
         wordLabel.accessibilityLabel = "Current word"
         addSubview(keyBox)
         addSubview(wordLabel)
+        peopleButton.isHidden = true
+        peopleButton.accessibilityHint = "Switches the details above to another person"
+        peopleButton.addAction(UIAction { [weak self] _ in self?.onPeople?() }, for: .touchUpInside)
+        addSubview(peopleButton)
+    }
+
+    /// A small button at the right end, to switch whose details are offered. Hidden unless there is a choice.
+    func setPeopleButton(visible: Bool) {
+        guard peopleButton.isHidden == visible else { return }
+        peopleButton.isHidden = !visible
+        setNeedsLayout()
     }
 
     @available(*, unavailable)
@@ -50,6 +63,7 @@ final class PreviewStripView: UIView {
         keyBox.font = .systemFont(ofSize: 30, weight: style.fontWeight.uiWeight)
         wordLabel.font = .systemFont(ofSize: 30, weight: style.fontWeight.uiWeight)
         for button in buttons { button.apply(style, over: theme.keyboardBackground) }
+        peopleButton.apply(style, over: theme.keyboardBackground)
         setNeedsLayout()
     }
 
@@ -153,6 +167,13 @@ final class PreviewStripView: UIView {
         keyBox.font = .systemFont(ofSize: fontSize, weight: theme.base.fontWeight.uiWeight)
         keyBox.frame = CGRect(x: gap, y: gap / 2, width: height, height: height)
         var right = bounds.width - gap
+        if !peopleButton.isHidden {
+            // Small, but as tall as the strip lets it be, and never under a thumb-sized square.
+            let side = max(min(height, 56), min(44, bounds.height))
+            peopleButton.fontSize = side * 0.5
+            peopleButton.frame = CGRect(x: right - side, y: (bounds.height - side) / 2, width: side, height: side)
+            right -= side + gap
+        }
         if !buttons.isEmpty {
             let available = bounds.width - height - gap * 3
             let count = CGFloat(buttons.count)
@@ -180,6 +201,7 @@ final class PreviewStripView: UIView {
         let left = keyBox.frame.maxX + gap
         wordLabel.frame = CGRect(x: left, y: 0, width: max(right - left, 0), height: bounds.height)
         accessibilityElements = [wordLabel] + buttons + suggestionButtons.filter { !$0.isHidden }
+            + (peopleButton.isHidden ? [] : [peopleButton])
     }
 }
 

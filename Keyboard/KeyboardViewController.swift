@@ -63,6 +63,10 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
     private var observers: [NSObjectProtocol] = []
     /// The person's own card, read each time settings are applied.
     private var myContact: MyContact?
+    /// Other people the person added in the app, and which card the strip offers now (0 is the person's own).
+    private var otherContacts: [MyContact] = []
+    private var chosenPerson = 0
+    private var choosingPerson = false
     /// What the strip offers to type for the field now, from `myContact`.
     private var quickFill: [(title: String, value: String)] = []
     /// What the keys were last drawn for, so a new field redraws them.
@@ -179,6 +183,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         touches.cancelAll()
         speech.stop()
         choices.hide()
+        choosingPerson = false
         surface.hideTrail()
         savedPage.cancelTimers()
         toolsPage.cancelTimers()
@@ -198,7 +203,12 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         text.onChange = { [weak self] in self?.refreshState() }
         text.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
         text.correctorProvider = { [weak self] in self?.words.readyCorrector() }
-        text.contactProvider = { [weak self] in self?.myContact }
+        text.contactProvider = { [weak self] in
+            guard let self else { return nil }
+            return chosenPerson > 0 && otherContacts.indices.contains(chosenPerson - 1)
+                ? otherContacts[chosenPerson - 1] : myContact
+        }
+        strip.onPeople = { [weak self] in self?.showPeople() }
         text.personalProvider = { [weak self] in self?.personalCorrections }
         text.neighborsProvider = { [weak self] in self?.neighbors() ?? [:] }
         text.tapGeometryProvider = { [weak self] in
@@ -241,7 +251,10 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         toolsPage.onSavedText = { [weak self] in self?.openSavedText() }
         toolsPage.onTheme = { [weak self] id in self?.chooseTheme(id) }
         choices.onSelect = { [weak self] index in self?.selectChoice(index) }
-        choices.onDismiss = { [weak self] in self?.choices.hide() }
+        choices.onDismiss = { [weak self] in
+            self?.choosingPerson = false
+            self?.choices.hide()
+        }
         savedPage.onSelect = { [weak self] item in
             self?.feedback.play(.letter)
             self?.text.insertItem(item.text, name: item.name)
@@ -294,6 +307,8 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         strip.setDirectTouch(typing.directTouchWithVoiceOver)
         for bar in [savedPage.bar, toolsPage.bar] { bar.policy = TouchPolicy(typing) }
         myContact = MyContactStore.shared()?.load()
+        otherContacts = OtherContactsStore.shared()?.load().people ?? []
+        if chosenPerson > otherContacts.count { chosenPerson = 0 }
         let own = myContact.map { QuickFillRules.savedTextEntries(for: $0).map { SavedText(name: $0.title, text: $0.text) } } ?? []
         savedPage.configure(items: own + settings.savedText, theme: theme)
         toolsPage.configure(themes: settings.themes, currentID: theme.id, theme: theme, policy: TouchPolicy(typing))
@@ -370,6 +385,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         if page != shownPage {
             touches.cancelAll()
             choices.hide()
+            choosingPerson = false
             savedPage.cancelTimers()
             toolsPage.cancelTimers()
             popup.hide()
@@ -419,13 +435,16 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
             strip.setButtons(text.alternatives, hint: "Replaces the word")
         }
         strip.setSuggestions(text.suggestions)
+        strip.setPeopleButton(visible: !otherContacts.isEmpty && text.fieldTakesQuickFill)
         syncAccessibility()
     }
 
     /// What the offered details are called when typed, for speech: "My email".
     private func quickFillTitle() -> String {
         let hint = QuickFillRules.ContentHint(textDocumentProxy.textContentType)
-        return QuickFillRules.kind(for: hint, fields: text.fieldRules)?.title ?? "My detail"
+        let title = QuickFillRules.kind(for: hint, fields: text.fieldRules)?.title ?? "My detail"
+        guard chosenPerson > 0, otherContacts.indices.contains(chosenPerson - 1) else { return title }
+        return title.replacingOccurrences(of: "My", with: otherContacts[chosenPerson - 1].name + "'s")
     }
 
     private func syncAccessibility() {
@@ -698,7 +717,24 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         handleInputModeList(from: view, with: event)
     }
 
+    /// Lists the person and the others they added, big, over the keys. The choice lasts until they pick again.
+    private func showPeople() {
+        feedback.play(.other)
+        choosingPerson = true
+        let names = ["Me"] + otherContacts.map(\.name)
+        choices.show(choices: names, names: names.map { $0 == "Me" ? "Me, my own details" : $0 }, theme: theme,
+                     fontSize: max(content.bounds.height * 0.16, 28))
+    }
+
     private func selectChoice(_ index: Int) {
+        if choosingPerson {
+            choosingPerson = false
+            choices.hide()
+            feedback.play(.letter)
+            chosenPerson = index
+            refreshState()
+            return
+        }
         guard choiceValues.indices.contains(index) else { return }
         choices.hide()
         feedback.play(.letter)

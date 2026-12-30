@@ -10,6 +10,7 @@ Make the keyboard adapt to the text field, and offer the owner's own contact det
 - Number, decimal, ASCII number and phone fields: a four column pad of big keys (delete, return and More or `+` on the right).
 - Return key label follows the field (Go, Search, Done and so on) on every layout, through `ReturnKeyLabel` as before.
 - My contact: app page "My contact" (Spelling and capitals, under My words), picked with `CNContactPickerViewController`, no Contacts permission. Kept in `my-contact.json` in the app group. Offered as strip buttons in empty fields that ask for email, phone, name or address, and as the first buttons on the saved text page.
+- Other people: the app's My contact page can hold up to 5 other cards (`other-contacts.json`). A small person button on the strip (only in a field that takes quick-fill) lists "Me" and them, big; the choice lasts until changed. The keyboard cannot open the contact picker itself, so people are added in the app.
 - Tests: KeyboardCore 276+ and Checks (field rules, saved text entries) pass. Debug build for generic iOS device, signed with the Personal Team, succeeds.
 
 ## Not verified (needs the phone)
