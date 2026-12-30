@@ -153,36 +153,57 @@ final class TextController {
     private var proxy: UITextDocumentProxy { proxyProvider() }
 
     /// What the field in front of the keyboard asks for. Read each time, because the field can change.
-    var fieldRules: FieldRules { FieldRules(RequestedKeyboard(proxy.keyboardType)) }
+    var fieldRules: FieldRules { fieldTraits.rules }
+
+    /// The field's keyboard type, content type and secure flag. Each read from the proxy costs a trip to the
+    /// app being typed in, so they are read once and kept until the field may have changed (`fieldChanged()`).
+    private struct FieldTraits {
+        var rules: FieldRules
+        var hint: QuickFillRules.ContentHint
+        var isSecure: Bool
+    }
+    private var cachedTraits: FieldTraits?
+    private var fieldTraits: FieldTraits {
+        if let cachedTraits { return cachedTraits }
+        let proxy = self.proxy
+        let traits = FieldTraits(rules: FieldRules(RequestedKeyboard(proxy.keyboardType)),
+                                 hint: QuickFillRules.ContentHint(proxy.textContentType),
+                                 isSecure: fieldTraits.isSecure)
+        cachedTraits = traits
+        return traits
+    }
+
+    /// Call when the field in front of the keyboard may be a different one.
+    func fieldChanged() { cachedTraits = nil }
 
     /// The person's own card, read when settings are applied. Nil when none is chosen.
     var contactProvider: () -> MyContact? = { nil }
 
     /// The detail the field in front of the keyboard asks for, if any.
     var quickFillKind: QuickFillKind? {
-        QuickFillRules.kind(for: QuickFillRules.ContentHint(proxy.textContentType), fields: fieldRules)
+        QuickFillRules.kind(for: fieldTraits.hint, fields: fieldRules)
     }
 
     /// True when the field is one that asks for the person's details, whether or not it has text yet.
-    var fieldAsksForDetails: Bool { quickFillKind != nil && !(proxy.isSecureTextEntry ?? false) }
+    var fieldAsksForDetails: Bool { quickFillKind != nil && !fieldTraits.isSecure }
 
     /// True when the field takes the person's details: asks for one, is empty and is not secure.
     var fieldTakesQuickFill: Bool {
         let proxy = self.proxy
-        return quickFillKind != nil && !(proxy.isSecureTextEntry ?? false)
+        return quickFillKind != nil && !fieldTraits.isSecure
             && (proxy.documentContextBeforeInput ?? "").isEmpty && (proxy.documentContextAfterInput ?? "").isEmpty
     }
 
     /// What to offer in the strip for the field: the person's own details, only in an empty field that asks for them.
     func quickFillOffers() -> [String] {
         let proxy = self.proxy
-        guard let contact = contactProvider() else { return [] }
+        guard fieldTraits.isSecure == false, quickFillKind != nil, let contact = contactProvider() else { return [] }
         let kind = quickFillKind
         // Only a field with nothing in it at all is offered anything.
         let before = proxy.documentContextBeforeInput ?? ""
         let after = proxy.documentContextAfterInput ?? ""
         return QuickFillRules.offers(kind: kind, contact: contact, textBefore: before + after,
-                                     isSecure: proxy.isSecureTextEntry ?? false)
+                                     isSecure: fieldTraits.isSecure)
     }
 
     private func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -584,7 +605,7 @@ final class TextController {
         let proxy = self.proxy
         return AutocorrectRules.allowsField(autocorrectionOff: proxy.autocorrectionType == .some(.no),
                                             keyboardBlocks: fieldRules.blocksAutocorrect,
-                                            isSecure: proxy.isSecureTextEntry ?? false)
+                                            isSecure: fieldTraits.isSecure)
     }
 
     /// Works out the replacement for the word before the cursor when it is a tapped word that needs it,

@@ -118,6 +118,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
         if let savedThemes, savedThemes != (loaded.activeThemeID, loaded.darkThemeID) { themeOverride = (nil, nil) }
         savedThemes = (loaded.activeThemeID, loaded.darkThemeID)
         apply(loaded)
+        text.fieldChanged()
         text.externalChange(force: true)
         refreshState()
         let center = NotificationCenter.default
@@ -168,6 +169,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        text.fieldChanged()
         text.externalChange()
         text.contextUpdated()
         refreshState()
@@ -454,8 +456,7 @@ final class KeyboardViewController: UIInputViewController, TouchControllerDelega
 
     /// What the offered details are called when typed, for speech: "My email".
     private func quickFillTitle() -> String {
-        let hint = QuickFillRules.ContentHint(textDocumentProxy.textContentType)
-        let title = QuickFillRules.kind(for: hint, fields: text.fieldRules)?.title ?? "My detail"
+        let title = text.quickFillKind?.title ?? "My detail"
         guard chosenPerson > 0, otherContacts.indices.contains(chosenPerson - 1) else { return title }
         return title.replacingOccurrences(of: "My", with: otherContacts[chosenPerson - 1].name + "'s")
     }
