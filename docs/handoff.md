@@ -1,25 +1,32 @@
 # Handoff
 
-Overwrite this file at the end of a session or when asked. Last updated: 2026-12-24 (initial version, written while setting up the docs structure).
+Last updated: 2026-12-30.
 
 ## Current goal
-None set. The project is considered solid as it stands (owner, 2026-12-24).
+Make the keyboard adapt to the text field, and offer the owner's own contact details. Branch `field-aware-keyboard`, built on `practice-speech` (the version on the owner's phone). Not merged to `main`.
 
 ## Done
-- Documentation structure set up: AGENTS.md, CLAUDE.md, docs/, scripts/AGENTS.md.
-- Merging all feature branches into `main` is complete. The last unmerged branch, `my-words-install`, was an old install snapshot with nothing missing from `main`, and was deleted.
-- Latest features on main include the optional correction sound (commit 69d07d5).
-- Both test suites pass on `main` at 7315761 (2026-12-24): KeyboardCore 251 tests, Checks 79 tests. The Release iPhone build succeeded and was installed on the owner's iPhone.
+- Email and web fields: `@` or `/`, `.` and `.com` keys beside the space bar on the letters, numbers and symbols pages. Automatic capitals, double space full stop, swipe typing, suggestions and autocorrect are off there.
+- Number, decimal, ASCII number and phone fields: a four column pad of big keys (delete, return and More or `+` on the right).
+- Return key label follows the field (Go, Search, Done and so on) on every layout, through `ReturnKeyLabel` as before.
+- My contact: app page "My contact" (Spelling and capitals, under My words), picked with `CNContactPickerViewController`, no Contacts permission. Kept in `my-contact.json` in the app group. Offered as strip buttons in empty fields that ask for email, phone, name or address, and as the first buttons on the saved text page.
+- Other people: the app's My contact page can hold up to 5 other cards (`other-contacts.json`). A small person button on the strip (only in a field that takes quick-fill) lists "Me" and them, big; the choice lasts until changed. The keyboard cannot open the contact picker itself, so people are added in the app.
+- Tests: KeyboardCore 276+ and Checks (field rules, saved text entries) pass. Debug build for generic iOS device, signed with the Personal Team, succeeds.
 
-## In progress
-- Nothing recorded.
+## Not verified (needs the phone)
+- Look and feel of the new pads and bottom row on a real iPhone, with Zoom, Larger Text and VoiceOver (every new key has a spoken name; the order and speech were not heard).
+- Whether the strip buttons are comfortable for long emails, and the picker sheet in the app.
+- The iPhone was offline from the Mac, so nothing was installed.
 
 ## Next steps
-- Choose the next goal.
-- App Store items still to do are listed in notes/app-store.md.
+- Install on the iPhone and try an email, web, number and phone field (Safari address bar, Mail, Contacts, a login form).
+- Decide whether My contact belongs in the backup file (not included now).
 
 ## Open questions
-- Favourite emoji limit: 15 (confirmed by the owner, 2026-12-24). An older commit message (b30c2b9) says 20; README and spec already say 15.
+- `namePhonePad` keeps letters; confirm that suits.
+- Strip must be on (Preview strip setting) for quick-fill buttons; the saved text page works either way.
 
 ## Files touched
-AGENTS.md, CLAUDE.md, scripts/AGENTS.md, notes/README.md, docs/decisions.md, docs/handoff.md, docs/plans/README.md
+Keyboard/Logic/FieldRules.swift, Keyboard/TextController.swift, Keyboard/KeyboardViewController.swift, KeyboardCore/Sources/KeyboardCore/{FieldLayouts,MyContact,CharacterNames}.swift, App/{MyContactView,Navigation,SpellingView}.swift, App/Logic/ListOpening.swift, tests in KeyboardTests/FieldRulesChecks.swift and KeyboardCore/Tests/KeyboardCoreTests/FieldLayoutsTests.swift, docs.
+
+- With the preview strip off, email/phone/name/address fields still get a thin bar with only the quick-fill buttons and 👤 (no word preview, no suggestions). Installed on the iPhone; not looked at on the screen yet.
